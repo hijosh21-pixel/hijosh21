@@ -472,7 +472,7 @@
         <div id="pendulumWeight" class="pendulum-weight"></div>
       </div>
     </div>
-    <div class="tempo-caption">박자 간격 <strong id="intervalLabel">3.0초</strong> · 분당 <strong id="bpmLabel">20</strong>회</div>
+    <div class="tempo-caption">나가는 시간 <strong id="intervalLabel">3.0초</strong> · 돌아오는 시간 <strong id="returnLabel">6.0초</strong></div>
   </div>
 
   <div class="elapsed-block">
@@ -535,7 +535,7 @@
     var pendulumWeight = document.getElementById('pendulumWeight');
     var elapsedTimeEl = document.getElementById('elapsedTime');
     var intervalLabel = document.getElementById('intervalLabel');
-    var bpmLabel = document.getElementById('bpmLabel');
+    var returnLabel = document.getElementById('returnLabel');
     var logEl = document.getElementById('log');
     var storageNote = document.getElementById('storageNote');
 
@@ -657,11 +657,18 @@
       }
     }
 
+    // 나가는 구간(시작)은 intervalSeconds, 돌아오는 구간(복귀)은 그 2배 시간이 걸린다.
+    function legDuration(legIsReturn) {
+      return legIsReturn ? intervalSeconds * 2 : intervalSeconds;
+    }
+
     function scheduleBeats() {
       var nextBeatTime = beatBaseTime;
+      var legIsReturn = false; // 다음으로 지날 구간: false=나가는 구간, true=돌아오는 구간
       function fire() {
         doBeat();
-        nextBeatTime += intervalSeconds * 1000;
+        nextBeatTime += legDuration(legIsReturn) * 1000;
+        legIsReturn = !legIsReturn;
         beatTimeoutId = setTimeout(fire, Math.max(0, nextBeatTime - Date.now()));
       }
       beatTimeoutId = setTimeout(fire, Math.max(0, nextBeatTime - Date.now()));
@@ -671,10 +678,24 @@
       if (beatTimeoutId !== null) { clearTimeout(beatTimeoutId); beatTimeoutId = null; }
     }
 
+    // 한 사이클(나가는 구간 + 돌아오는 구간) 안에서 경과 시간(t, 초)에 따른 진자 각도를 계산한다.
+    function pendulumAngle(t) {
+      var outDur = intervalSeconds;
+      var returnDur = intervalSeconds * 2;
+      var cycle = outDur + returnDur;
+      var phase = t % cycle;
+      if (phase < outDur) {
+        var p = phase / outDur;
+        return AMPLITUDE * Math.cos(Math.PI * p); // +AMPLITUDE -> -AMPLITUDE
+      }
+      var p2 = (phase - outDur) / returnDur;
+      return -AMPLITUDE * Math.cos(Math.PI * p2); // -AMPLITUDE -> +AMPLITUDE
+    }
+
     function pendulumFrame() {
       if (runState !== 'running') return;
       var t = (Date.now() - beatBaseTime) / 1000;
-      var angle = AMPLITUDE * Math.cos(Math.PI * t / intervalSeconds);
+      var angle = pendulumAngle(t);
       pivot.style.transform = 'rotate(' + angle.toFixed(2) + 'deg)';
       rafId = requestAnimationFrame(pendulumFrame);
     }
@@ -729,7 +750,7 @@
       pauseBtn.disabled = runState !== 'running';
 
       intervalLabel.textContent = intervalSeconds.toFixed(1) + '초';
-      bpmLabel.textContent = Math.round(60 / intervalSeconds);
+      returnLabel.textContent = (intervalSeconds * 2).toFixed(1) + '초';
 
       updateClock();
     }
